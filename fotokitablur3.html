@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Foto Kita Blur - Diaz</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            background-color: #121212;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        .container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            max-width: 640px;
+            max-height: 480px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        #webcam {
+            display: none;
+        }
+        #output_canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Efek cermin */
+            border-radius: 0px;
+        }
+        #status {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            color: white;
+            font-size: 16px;
+            z-index: 10;
+            background-color: rgba(0, 0, 0, 0.7);
+            text-align: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            white-space: nowrap;
+        }
+        @media (min-width: 768px) {
+            #output_canvas {
+                border-radius: 15px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div id="status">MEMINTA IZIN KAMERA...</div>
+        <video id="webcam" autoplay playsinline></video>
+        <canvas id="output_canvas"></canvas>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+        const statusElement = document.getElementById('status');
+
+        function isFingerUp(tipIdx, pipIdx, landmarks) {
+            return landmarks[tipIdx].y < landmarks[pipIdx].y;
+        }
+
+        function onResults(results) {
+            if (canvasElement.width !== results.image.width) {
+                canvasElement.width = results.image.width;
+                canvasElement.height = results.image.height;
+            }
+
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            let blurAktif = false;
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                statusElement.innerText = "TANGAN TERDETEKSI";
+                statusElement.style.color = "#00FF00";
+
+                for (const landmarks of results.multiHandLandmarks) {
+                    const indexUp = isFingerUp(8, 6, landmarks);
+                    const middleUp = isFingerUp(12, 10, landmarks);
+                    const ringUp = isFingerUp(16, 14, landmarks);
+                    const pinkyUp = isFingerUp(20, 18, landmarks);
+
+                    if (indexUp && middleUp && !ringUp && !pinkyUp) {
+                        blurAktif = true;
+                    }
+                }
+            } else {
+                statusElement.innerText = "ANGKAT 2 JARI (PEACE) UNTUK BLUR";
+                statusElement.style.color = "#FFFFFF";
+            }
+
+            // EFEK BLUR DISET PADA ANGKA 5
+            if (blurAktif) {
+                canvasCtx.filter = 'blur(5px)'; 
+                canvasCtx.drawImage(canvasElement, 0, 0);
+                canvasCtx.filter = 'none';
+                statusElement.innerText = "STATUS: BLUR AKTIF (5px)";
+                statusElement.style.color = "#FF0000";
+            }
+
+            canvasCtx.restore();
+        }
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+        
+        hands.setOptions({
+            maxNumHands: 2,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+        
+        hands.onResults(onResults);
+
+        const camera = new Camera(videoElement, {
+            onFrame: async () => {
+                await hands.send({image: videoElement});
+            },
+            width: 640,
+            height: 480,
+            facingMode: 'user' 
+        });
+        camera.start().catch(err => {
+            statusElement.innerText = "ERROR: AKSES KAMERA DITOLAK";
+            statusElement.style.color = "#FF0000";
+        });
+    </script>
+</body>
+</html>
